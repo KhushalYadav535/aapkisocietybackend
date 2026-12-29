@@ -33,7 +33,7 @@ const getActivePermissions = async (req, res) => {
     }
 
     const schema = getTenantSchemaName(societyId);
-    
+
     // Check for PLATFORM_ADMIN or ADMIN
     if (req.user.role === 'PLATFORM_ADMIN' || req.user.role === 'ADMIN') {
       const allPerms = await pool.query(`SELECT code FROM "${schema}".permissions`);
@@ -50,12 +50,12 @@ const getActivePermissions = async (req, res) => {
         AND spa.status = 'ACTIVE' 
         AND CURRENT_DATE BETWEEN spa.start_date AND spa.end_date
     `;
-    
+
     let permissions = [];
     try {
       const result = await pool.query(query, [req.user.id]);
       permissions = result.rows.map(r => r.code);
-    } catch (_) {}
+    } catch (_) { }
 
     if (['COMMITTEE', 'SECRETARY'].includes(role)) {
       const perms = ['COMPLAINT_ASSIGN', 'COMPLAINT_RESOLVE', 'NOC_MANAGE', 'NOC_APPROVE', 'VIOLATION_MANAGE', 'ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'COMPLIANCE_MANAGE', 'NOTIFICATION_MANAGE', 'NOTICE_CREATE'];
@@ -73,7 +73,7 @@ const getActivePermissions = async (req, res) => {
       const perms = ['VISITOR_MANAGE', 'PATROL_MANAGE', 'SOS_RESPOND'];
       permissions = Array.from(new Set([...permissions, ...perms]));
     }
-    
+
     res.json({ permissions });
   } catch (err) {
     console.error('Error fetching permissions:', err);
@@ -92,7 +92,7 @@ const assignPosition = async (req, res) => {
   try {
     const schema = getTenantSchemaName(societyId);
     await pool.query(`ALTER TABLE "${schema}".society_position_assignments ADD COLUMN IF NOT EXISTS notes TEXT`);
-    
+
     // Find position ID
     const posResult = await pool.query(`SELECT id FROM "${schema}".position_master WHERE code = $1`, [positionCode]);
     if (posResult.rows.length === 0) {
@@ -128,8 +128,8 @@ const assignPosition = async (req, res) => {
         } else {
           const holder = activeSingleCheck.rows[0];
           const holderName = `${holder.first_name || ''} ${holder.last_name || ''}`.trim() || holder.email;
-          return res.status(400).json({ 
-            error: `Position ${positionCode} is currently actively held by ${holderName} (${holder.email}). Please end their active term first, or select Replace Existing Term.` 
+          return res.status(400).json({
+            error: `Position ${positionCode} is currently actively held by ${holderName} (${holder.email}). Please end their active term first, or select Replace Existing Term.`
           });
         }
       }

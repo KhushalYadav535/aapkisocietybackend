@@ -13,7 +13,7 @@ const authenticate = async (req, res, next) => {
 
     const token = authHeader.split(' ')[1];
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    
+
     let user;
     if (isPostgresEnabled) {
       await ensurePlatformSchema();
@@ -23,7 +23,7 @@ const authenticate = async (req, res, next) => {
       const db = getDb();
       user = db.get('users').find({ id: decoded.id, is_active: 1 }).value();
     }
-    
+
     if (!user) {
       return res.status(401).json({ error: 'Invalid token or user deactivated.' });
     }
@@ -110,25 +110,25 @@ const requirePermission = (permissionCode) => {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required.' });
     }
-    
+
     const role = normalizeRole(req.user.role);
     if (role === 'ADMIN' || role === 'PLATFORM_ADMIN') {
       return next();
     }
-    if (['TREASURER', 'TREASURY'].includes(role) && 
-        ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_APPROVE', 'BILL_APPROVE', 'BILLING_CREATE', 'COMPLIANCE_MANAGE', 'NOTIFICATION_MANAGE', 'TAX_MANAGE', 'TAX_VIEW'].includes(permissionCode)) {
+    if (['TREASURER', 'TREASURY'].includes(role) &&
+      ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_APPROVE', 'BILL_APPROVE', 'BILLING_CREATE', 'COMPLIANCE_MANAGE', 'NOTIFICATION_MANAGE', 'TAX_MANAGE', 'TAX_VIEW'].includes(permissionCode)) {
       return next();
     }
-    if (['CHECKER', 'TREASURY_CHECKER'].includes(role) && 
-        ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_APPROVE', 'BILL_APPROVE', 'COMPLIANCE_MANAGE', 'TAX_MANAGE', 'TAX_VIEW', 'NOTIFICATION_MANAGE'].includes(permissionCode)) {
+    if (['CHECKER', 'TREASURY_CHECKER'].includes(role) &&
+      ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_APPROVE', 'BILL_APPROVE', 'COMPLIANCE_MANAGE', 'TAX_MANAGE', 'TAX_VIEW', 'NOTIFICATION_MANAGE'].includes(permissionCode)) {
       return next();
     }
-    if (['MAKER', 'TREASURY_MAKER'].includes(role) && 
-        ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_CREATE', 'COMPLIANCE_MANAGE'].includes(permissionCode)) {
+    if (['MAKER', 'TREASURY_MAKER'].includes(role) &&
+      ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'BILLING_CREATE', 'COMPLIANCE_MANAGE'].includes(permissionCode)) {
       return next();
     }
-    if (['COMMITTEE', 'SECRETARY'].includes(role) && 
-        ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'COMPLIANCE_MANAGE', 'NOTIFICATION_MANAGE', 'COMPLAINT_ASSIGN', 'COMPLAINT_RESOLVE', 'NOTICE_CREATE', 'VIOLATION_MANAGE', 'NOC_MANAGE', 'NOC_APPROVE'].includes(permissionCode)) {
+    if (['COMMITTEE', 'SECRETARY'].includes(role) &&
+      ['ACCOUNTING_MANAGE', 'AUDIT_VIEW', 'VOUCHER_VIEW', 'REPORT_VIEW', 'COMPLIANCE_MANAGE', 'NOTIFICATION_MANAGE', 'COMPLAINT_ASSIGN', 'COMPLAINT_RESOLVE', 'NOTICE_CREATE', 'VIOLATION_MANAGE', 'NOC_MANAGE', 'NOC_APPROVE'].includes(permissionCode)) {
       return next();
     }
     if (role === 'GUARD' && ['VISITOR_MANAGE', 'PATROL_MANAGE', 'SOS_RESPOND'].includes(permissionCode)) {
@@ -158,17 +158,17 @@ const requirePermission = (permissionCode) => {
           AND p.code = $2
         LIMIT 1
       `;
-      
+
       const result = await pool.query(query, [req.user.id, permissionCode]);
-      
+
       if (result.rows.length === 0) {
-        return res.status(403).json({ 
-          error: 'Insufficient permissions.', 
-          code: 'MISSING_PERMISSION', 
-          required: permissionCode 
+        return res.status(403).json({
+          error: 'Insufficient permissions.',
+          code: 'MISSING_PERMISSION',
+          required: permissionCode
         });
       }
-      
+
       next();
     } catch (err) {
       console.error('Permission check error:', err);

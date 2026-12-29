@@ -17,11 +17,13 @@ const TENANT_ROLES = {
 
 const ALL_ROLES = { ...PLATFORM_ROLES, ...TENANT_ROLES };
 
-const normalizeRole = (role) =>
-  String(role || '')
+const normalizeRole = (role) => {
+  const r = String(role || '')
     .trim()
     .toUpperCase()
     .replace(/[\s-]+/g, '_');
+  return r === 'MEMBER' ? 'RESIDENT' : r;
+};
 
 const ASSIGNABLE_ROLES = {
   PLATFORM_ADMIN: ['PLATFORM_ADMIN', 'ADMIN', 'TREASURER', 'MAKER', 'CHECKER', 'COMMITTEE', 'RESIDENT', 'GUARD'],

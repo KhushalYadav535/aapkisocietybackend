@@ -230,10 +230,21 @@ const _doEnsurePlatformSchema = async () => {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
-  // Migrate: add scroll_speed column if missing on existing scrollers table, and blood_group on users
+  // Migrate: add scroll_speed column if missing on existing scrollers table, and blood_group + owner/tenant columns on users
   try {
     await pool.query(`ALTER TABLE platform.scrollers ADD COLUMN IF NOT EXISTS scroll_speed TEXT DEFAULT 'MEDIUM'`);
     await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS blood_group TEXT`);
+    await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS resident_type TEXT DEFAULT 'OWNER'`);
+    await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS owner_id TEXT`);
+    await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS owner_name TEXT`);
+    await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS owner_phone TEXT`);
+    await pool.query(`ALTER TABLE platform.users ADD COLUMN IF NOT EXISTS owner_email TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS message TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'ALL'`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_id TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_society_id TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS priority TEXT DEFAULT 'NORMAL'`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS action_url TEXT`);
   } catch (_) { }
   await ensurePlatformSocietiesSchema();
 

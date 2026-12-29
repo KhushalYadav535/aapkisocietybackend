@@ -21,6 +21,7 @@ router.post('/', requirePermission('USER_CREATE'), [
   body('flat_number').trim().notEmpty().withMessage('Flat number required'),
 ], validate, memberController.create);
 router.put('/:id', requirePermission('USER_CREATE'), memberController.update);
+router.delete('/:id/permanent', requirePermission('USER_CREATE'), memberController.permanentDelete);
 router.delete('/:id', requirePermission('USER_CREATE'), memberController.deactivate);
 router.put('/:id/reactivate', requirePermission('USER_CREATE'), memberController.reactivate);
 router.post('/:id/transfer', requirePermission('USER_CREATE'), memberController.transferOwnership);

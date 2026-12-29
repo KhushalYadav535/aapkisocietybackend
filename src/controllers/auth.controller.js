@@ -162,7 +162,7 @@ exports.login = async (req, res) => {
           const soc = getDb().get('societies').find({ id: user.society_id }).value();
           if (soc) societyName = soc.name;
         }
-      } catch (_) {}
+      } catch (_) { }
     }
 
     req.user = { id: user.id, society_id: user.society_id || 'platform' };
@@ -465,7 +465,7 @@ exports.forgotPassword = async (req, res) => {
           'AapkiSociety - Password Reset Instructions',
           `<p>Hello ${user.first_name || 'Member'},</p><p>We received a request to reset your password. Your reset code is <strong>${resetCode}</strong>.</p><p>If you did not request this, please ignore this email or notify your Society Admin.</p>`
         );
-      } catch (_) {}
+      } catch (_) { }
     }
 
     res.json({ success: true, message: 'If an account with that email exists, password reset instructions have been sent.' });

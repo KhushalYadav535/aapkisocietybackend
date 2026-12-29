@@ -65,23 +65,23 @@ const ensureAccountingTables = async (client) => {
 // Seed a minimal COA if none exists
 const seedDefaultCOA = async (client) => {
   const defaults = [
-    { code: '1001', name: 'Cash',                  category: 'ASSET',     sub_category: 'Current Asset',    is_system: true },
-    { code: '1002', name: 'Bank Account',           category: 'ASSET',     sub_category: 'Current Asset',    is_system: true },
-    { code: '1003', name: 'Accounts Receivable',    category: 'ASSET',     sub_category: 'Current Asset',    is_system: true },
-    { code: '2001', name: 'Accounts Payable',       category: 'LIABILITY', sub_category: 'Current Liability', is_system: true },
-    { code: '2002', name: 'Security Deposits',      category: 'LIABILITY', sub_category: 'Non-Current',       is_system: true },
-    { code: '3001', name: 'Society Capital',        category: 'EQUITY',    sub_category: 'Equity',            is_system: true },
-    { code: '4001', name: 'Maintenance Income',     category: 'INCOME',    sub_category: 'Revenue',           is_system: true },
-    { code: '4002', name: 'Interest Income',        category: 'INCOME',    sub_category: 'Revenue',           is_system: true },
-    { code: '4003', name: 'Penalty Income',         category: 'INCOME',    sub_category: 'Revenue',           is_system: true },
-    { code: '4004', name: 'Parking Charges',        category: 'INCOME',    sub_category: 'Revenue',           is_system: false },
-    { code: '5001', name: 'Electricity Expense',    category: 'EXPENSE',   sub_category: 'Utility',           is_system: false },
-    { code: '5002', name: 'Water Expense',          category: 'EXPENSE',   sub_category: 'Utility',           is_system: false },
-    { code: '5003', name: 'Maintenance Expense',    category: 'EXPENSE',   sub_category: 'Operations',        is_system: false },
-    { code: '5004', name: 'Salary Expense',         category: 'EXPENSE',   sub_category: 'HR',                is_system: false },
-    { code: '5005', name: 'Security Expense',       category: 'EXPENSE',   sub_category: 'Operations',        is_system: false },
-    { code: '5006', name: 'Repairs & Maintenance',  category: 'EXPENSE',   sub_category: 'Operations',        is_system: false },
-    { code: '5007', name: 'Administrative Expense', category: 'EXPENSE',   sub_category: 'Admin',             is_system: false },
+    { code: '1001', name: 'Cash', category: 'ASSET', sub_category: 'Current Asset', is_system: true },
+    { code: '1002', name: 'Bank Account', category: 'ASSET', sub_category: 'Current Asset', is_system: true },
+    { code: '1003', name: 'Accounts Receivable', category: 'ASSET', sub_category: 'Current Asset', is_system: true },
+    { code: '2001', name: 'Accounts Payable', category: 'LIABILITY', sub_category: 'Current Liability', is_system: true },
+    { code: '2002', name: 'Security Deposits', category: 'LIABILITY', sub_category: 'Non-Current', is_system: true },
+    { code: '3001', name: 'Society Capital', category: 'EQUITY', sub_category: 'Equity', is_system: true },
+    { code: '4001', name: 'Maintenance Income', category: 'INCOME', sub_category: 'Revenue', is_system: true },
+    { code: '4002', name: 'Interest Income', category: 'INCOME', sub_category: 'Revenue', is_system: true },
+    { code: '4003', name: 'Penalty Income', category: 'INCOME', sub_category: 'Revenue', is_system: true },
+    { code: '4004', name: 'Parking Charges', category: 'INCOME', sub_category: 'Revenue', is_system: false },
+    { code: '5001', name: 'Electricity Expense', category: 'EXPENSE', sub_category: 'Utility', is_system: false },
+    { code: '5002', name: 'Water Expense', category: 'EXPENSE', sub_category: 'Utility', is_system: false },
+    { code: '5003', name: 'Maintenance Expense', category: 'EXPENSE', sub_category: 'Operations', is_system: false },
+    { code: '5004', name: 'Salary Expense', category: 'EXPENSE', sub_category: 'HR', is_system: false },
+    { code: '5005', name: 'Security Expense', category: 'EXPENSE', sub_category: 'Operations', is_system: false },
+    { code: '5006', name: 'Repairs & Maintenance', category: 'EXPENSE', sub_category: 'Operations', is_system: false },
+    { code: '5007', name: 'Administrative Expense', category: 'EXPENSE', sub_category: 'Admin', is_system: false },
   ];
 
   for (const acct of defaults) {
@@ -304,10 +304,10 @@ exports.getVouchers = async (req, res) => {
         let q = 'SELECT * FROM vouchers WHERE 1=1';
         const params = [];
         let idx = 1;
-        if (status)  { q += ` AND status = $${idx++}`;       params.push(status); }
-        if (type)    { q += ` AND voucher_type = $${idx++}`;  params.push(type); }
-        if (from)    { q += ` AND voucher_date >= $${idx++}`; params.push(from); }
-        if (to)      { q += ` AND voucher_date <= $${idx++}`; params.push(to); }
+        if (status) { q += ` AND status = $${idx++}`; params.push(status); }
+        if (type) { q += ` AND voucher_type = $${idx++}`; params.push(type); }
+        if (from) { q += ` AND voucher_date >= $${idx++}`; params.push(from); }
+        if (to) { q += ` AND voucher_date <= $${idx++}`; params.push(to); }
         q += ' ORDER BY voucher_date DESC, created_at DESC';
         const { rows } = await client.query(q, params);
         return res.json({ vouchers: rows });
@@ -316,7 +316,7 @@ exports.getVouchers = async (req, res) => {
     const db = getDb();
     let vouchers = (db.get('vouchers').value() || []).filter(v => !societyId || v.society_id === societyId);
     if (status) vouchers = vouchers.filter(v => v.status === status);
-    if (type)   vouchers = vouchers.filter(v => v.voucher_type === type);
+    if (type) vouchers = vouchers.filter(v => v.voucher_type === type);
     res.json({ vouchers });
   } catch {
     res.status(500).json({ error: 'Failed to fetch vouchers' });
@@ -503,7 +503,7 @@ exports.getTrialBalance = async (req, res) => {
         const params = [];
         let idx = 1;
         if (from) { voucherDateFilter += ` AND v.voucher_date >= $${idx++}`; params.push(from); }
-        if (to)   { voucherDateFilter += ` AND v.voucher_date <= $${idx++}`; params.push(to); }
+        if (to) { voucherDateFilter += ` AND v.voucher_date <= $${idx++}`; params.push(to); }
 
         const { rows } = await client.query(`
           SELECT
@@ -572,7 +572,7 @@ exports.getLedger = async (req, res) => {
         params = [req.params.accountId];
         idx = 2;
         if (from) { q += ` AND le.entry_date >= $${idx++}`; params.push(from); }
-        if (to)   { q += ` AND le.entry_date <= $${idx++}`; params.push(to); }
+        if (to) { q += ` AND le.entry_date <= $${idx++}`; params.push(to); }
         q += ` ORDER BY le.entry_date ASC, le.created_at ASC LIMIT $${idx++} OFFSET $${idx++}`;
         params.push(parseInt(limit), offset);
 
@@ -583,7 +583,7 @@ exports.getLedger = async (req, res) => {
         idx = 2;
         let countFilter = '';
         if (from) { countFilter += ` AND le.entry_date >= $${idx++}`; countParams.push(from); }
-        if (to)   { countFilter += ` AND le.entry_date <= $${idx++}`; countParams.push(to); }
+        if (to) { countFilter += ` AND le.entry_date <= $${idx++}`; countParams.push(to); }
         const { rows: countRows } = await client.query(
           `SELECT COUNT(*) AS total FROM ledger_entries le JOIN vouchers v ON v.id = le.voucher_id AND v.status = 'APPROVED' WHERE le.account_id = $1${countFilter}`,
           countParams

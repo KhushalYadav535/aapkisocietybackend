@@ -3,9 +3,26 @@ const { pool, isPostgresEnabled } = require('../config/postgres');
 const { isPlatformRole } = require('../constants/roles');
 const { sendRenewalReminderEmail } = require('../utils/email');
 
+let _notifColsReady = false;
+const ensureNotificationsV4Columns = async () => {
+  if (_notifColsReady || !isPostgresEnabled) return;
+  try {
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS message TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_type TEXT DEFAULT 'ALL'`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_id TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS target_society_id TEXT`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS priority TEXT DEFAULT 'NORMAL'`);
+    await pool.query(`ALTER TABLE platform.notifications ADD COLUMN IF NOT EXISTS action_url TEXT`);
+    _notifColsReady = true;
+  } catch (err) {
+    console.error('ensureNotificationsV4Columns error:', err.message);
+  }
+};
+
 // ─── Create Notification ───────────────────────────────────────────────
 exports.createNotification = async (req, res) => {
   try {
+    await ensureNotificationsV4Columns();
     const { title, message, type, target_type, target_id, target_society_id, priority, action_url } = req.body;
     const id = uuidv4();
     const now = new Date().toISOString();
@@ -26,6 +43,7 @@ exports.createNotification = async (req, res) => {
 // ─── Get User Notifications ──────────────────────────────────────────
 exports.getNotifications = async (req, res) => {
   try {
+    await ensureNotificationsV4Columns();
     const { page = 1, limit = 20, unread_only } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
 
