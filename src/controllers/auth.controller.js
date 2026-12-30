@@ -206,7 +206,9 @@ exports.login = async (req, res) => {
           const obState = String(socRow.onboarding_state || '').toUpperCase();
           const pendingStates = ['REGISTRATION_FORM', 'KYC_PENDING', 'DOCUMENT_UPLOAD', 'KYC_UNDER_REVIEW'];
 
-          if (socStatus === 'PENDING' || socStatus === 'PENDING_APPROVAL' || pendingStates.includes(obState)) {
+          const isApprovedStatus = ['ACTIVE', 'TRIAL'].includes(socStatus);
+
+          if (socStatus === 'PENDING' || socStatus === 'PENDING_APPROVAL' || (!isApprovedStatus && pendingStates.includes(obState))) {
             return res.status(403).json({
               error: 'Your society registration is pending Super Admin approval. You can log in once approved.',
               code: 'SOCIETY_PENDING_APPROVAL',
