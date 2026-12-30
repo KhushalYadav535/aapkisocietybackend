@@ -129,19 +129,13 @@ exports.getAllBills = (req, res) => {
         if (req.user.role === 'RESIDENT') {
           query = `SELECT ${cols} FROM bills 
                    WHERE member_id = $1 
-                      OR flat_id = $2 
-                      OR (flat_id IS NOT NULL AND $3 <> '' AND flat_id = $3)
-                      OR (flat_id IS NOT NULL AND flat_id IN (SELECT id FROM platform.flats WHERE flat_number = $3 AND society_id = $4))
-                      OR ($3 <> '' AND bill_number LIKE '%' || $3)
-                   ORDER BY created_at DESC, id DESC LIMIT $5 OFFSET $6`;
+                      OR ($2 <> '' AND flat_id = $2)
+                   ORDER BY created_at DESC, id DESC LIMIT $3 OFFSET $4`;
           countQuery = `SELECT COUNT(*)::int AS total FROM bills 
                         WHERE member_id = $1 
-                           OR flat_id = $2 
-                           OR (flat_id IS NOT NULL AND $3 <> '' AND flat_id = $3)
-                           OR (flat_id IS NOT NULL AND flat_id IN (SELECT id FROM platform.flats WHERE flat_number = $3 AND society_id = $4))
-                           OR ($3 <> '' AND bill_number LIKE '%' || $3)`;
-          params = [req.user.id, req.user.flat_id || '', req.user.flat_number || '', req.user.society_id || '', limit, offset];
-          countParams = [req.user.id, req.user.flat_id || '', req.user.flat_number || '', req.user.society_id || ''];
+                           OR ($2 <> '' AND flat_id = $2)`;
+          params = [req.user.id, req.user.flat_id || '', limit, offset];
+          countParams = [req.user.id, req.user.flat_id || ''];
         } else {
           query = `SELECT ${cols} FROM bills ORDER BY created_at DESC, id DESC LIMIT $1 OFFSET $2`;
           countQuery = 'SELECT COUNT(*)::int AS total FROM bills';
@@ -525,10 +519,10 @@ exports.getBillingSummary = (req, res) => {
 
         const isResident = req.user.role === 'RESIDENT';
         const residentFilter = isResident
-          ? `(member_id = $1 OR flat_id = $2 OR (flat_id IS NOT NULL AND $3 <> '' AND flat_id = $3) OR (flat_id IS NOT NULL AND flat_id IN (SELECT id FROM platform.flats WHERE flat_number = $3 AND society_id = $4)) OR ($3 <> '' AND bill_number LIKE '%' || $3))`
+          ? `(member_id = $1 OR ($2 <> '' AND flat_id = $2))`
           : '1=1';
         const residentParams = isResident
-          ? [req.user.id, req.user.flat_id || '', req.user.flat_number || '', req.user.society_id || '']
+          ? [req.user.id, req.user.flat_id || '']
           : [];
 
         const billsQuery = `SELECT 

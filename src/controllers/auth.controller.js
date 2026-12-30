@@ -17,7 +17,10 @@ const generateToken = (user) => {
 
 exports.register = async (req, res) => {
   try {
-    const { email, password, first_name, last_name, phone, role, society_id, flat_number, wing } = req.body;
+    const {
+      email, password, first_name, last_name, phone, role,
+      society_id, society_name, city, total_units, flat_number, wing
+    } = req.body;
     const requestedRole = normalizeRole(role || 'ADMIN');
     if (requestedRole !== 'ADMIN') {
       return res.status(403).json({ error: 'Self-registration only allows ADMIN role.' });
@@ -25,7 +28,7 @@ exports.register = async (req, res) => {
     let existing;
     if (isPostgresEnabled) {
       await ensurePlatformSchema();
-      const r = await pool.query('SELECT id FROM platform.users WHERE email = $1 LIMIT 1', [email]);
+      const r = await pool.query('SELECT id FROM platform.users WHERE LOWER(email) = LOWER($1) LIMIT 1', [email]);
       existing = r.rows[0];
     } else {
       const db = getDb();
@@ -38,29 +41,50 @@ exports.register = async (req, res) => {
     const now = new Date().toISOString();
 
     let effectiveSocietyId = society_id || null;
+    let createdPendingSociety = false;
+
     if (!effectiveSocietyId && requestedRole !== 'PLATFORM_ADMIN') {
-      try {
-        if (isPostgresEnabled && pool) {
-          const defaultSoc = await pool.query(
-            "SELECT id FROM platform.societies WHERE status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1"
-          );
-          if (defaultSoc.rows.length > 0) {
-            effectiveSocietyId = defaultSoc.rows[0].id;
-          }
-        } else {
-          const db = getDb();
-          const defaultSoc = db.get('societies').find({ status: 'ACTIVE' }).value();
-          if (defaultSoc) {
-            effectiveSocietyId = defaultSoc.id;
-          }
-        }
-      } catch (e) {
-        console.error('Failed to auto-resolve society_id in register:', e);
+      const socName = String(society_name || `${first_name || 'New'} Society`).trim();
+      effectiveSocietyId = uuidv4();
+      createdPendingSociety = true;
+
+      if (isPostgresEnabled && pool) {
+        await pool.query(
+          `INSERT INTO platform.societies (
+            id, name, city, total_units, contact_name, contact_email, contact_phone,
+            status, subscription_plan, subscription_status, onboarding_state, created_at, updated_at
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,'PENDING_APPROVAL','CORE','TRIAL_PENDING','KYC_UNDER_REVIEW',NOW(),NOW())`,
+          [
+            effectiveSocietyId,
+            socName,
+            city || null,
+            parseInt(total_units, 10) || 50,
+            `${first_name || ''} ${last_name || ''}`.trim() || null,
+            email.toLowerCase(),
+            phone || null,
+          ]
+        );
+      } else {
+        const db = getDb();
+        db.get('societies').push({
+          id: effectiveSocietyId,
+          name: socName,
+          city: city || null,
+          total_units: parseInt(total_units, 10) || 50,
+          contact_name: `${first_name || ''} ${last_name || ''}`.trim(),
+          contact_email: email.toLowerCase(),
+          contact_phone: phone || null,
+          status: 'PENDING_APPROVAL',
+          subscription_status: 'TRIAL_PENDING',
+          onboarding_state: 'KYC_UNDER_REVIEW',
+          created_at: now,
+          updated_at: now,
+        }).write();
       }
     }
 
     const newUser = {
-      id, email, password: hashedPassword, first_name, last_name,
+      id, email: email.toLowerCase(), password: hashedPassword, first_name, last_name,
       phone: phone || null, role: requestedRole,
       society_id: effectiveSocietyId, flat_number: flat_number || null,
       wing: wing || null, is_active: 1, is_verified: 1, mfa_enabled: 0,
@@ -77,8 +101,19 @@ exports.register = async (req, res) => {
       const db = getDb();
       db.get('users').push(newUser).write();
     }
-    const token = generateToken(newUser);
 
+    if (createdPendingSociety) {
+      return res.status(201).json({
+        pending_approval: true,
+        message: 'Registration submitted! Your 30-day trial will start once Super Admin approves your society.',
+        user: {
+          id: newUser.id, email: newUser.email, first_name: newUser.first_name,
+          last_name: newUser.last_name, role: newUser.role, society_id: newUser.society_id,
+        }
+      });
+    }
+
+    const token = generateToken(newUser);
     res.status(201).json({
       message: 'Registration successful',
       token,
@@ -150,20 +185,64 @@ exports.login = async (req, res) => {
       }
     }
 
-    const token = generateToken(user);
-
     let societyName = null;
-    if (user.society_id) {
+    if (user.society_id && user.role !== 'PLATFORM_ADMIN') {
       try {
+        let socRow = null;
         if (isPostgresEnabled && pool) {
-          const socR = await pool.query('SELECT name FROM platform.societies WHERE id = $1', [user.society_id]);
-          if (socR.rows.length > 0) societyName = socR.rows[0].name;
+          const socR = await pool.query(
+            'SELECT name, status, onboarding_state, subscription_status, renewal_date, kyc_rejection_reason FROM platform.societies WHERE id = $1 LIMIT 1',
+            [user.society_id]
+          );
+          socRow = socR.rows[0] || null;
         } else {
-          const soc = getDb().get('societies').find({ id: user.society_id }).value();
-          if (soc) societyName = soc.name;
+          const db = getDb();
+          socRow = db.get('societies').find({ id: user.society_id }).value() || null;
         }
-      } catch (_) { }
+
+        if (socRow) {
+          societyName = socRow.name;
+          const socStatus = String(socRow.status || '').toUpperCase();
+          const obState = String(socRow.onboarding_state || '').toUpperCase();
+          const pendingStates = ['REGISTRATION_FORM', 'KYC_PENDING', 'DOCUMENT_UPLOAD', 'KYC_UNDER_REVIEW'];
+
+          if (socStatus === 'PENDING' || socStatus === 'PENDING_APPROVAL' || pendingStates.includes(obState)) {
+            return res.status(403).json({
+              error: 'Your society registration is pending Super Admin approval. You can log in once approved.',
+              code: 'SOCIETY_PENDING_APPROVAL',
+            });
+          }
+          if (socStatus === 'REJECTED' || obState === 'KYC_REJECTED') {
+            return res.status(403).json({
+              error: socRow.kyc_rejection_reason
+                ? `Society registration was rejected: ${socRow.kyc_rejection_reason}`
+                : 'Your society registration was rejected. Contact platform support.',
+              code: 'SOCIETY_REJECTED',
+            });
+          }
+          if (socStatus === 'SUSPENDED' || socStatus === 'OFFBOARDED') {
+            return res.status(403).json({
+              error: `Your society account is ${socStatus.toLowerCase()}. Please contact platform support.`,
+              code: 'SOCIETY_SUSPENDED',
+            });
+          }
+          if (socStatus === 'TRIAL' && socRow.renewal_date) {
+            const expiry = new Date(socRow.renewal_date);
+            expiry.setHours(23, 59, 59, 999);
+            if (!Number.isNaN(expiry.getTime()) && expiry < new Date()) {
+              return res.status(403).json({
+                error: 'Your 30-day free trial has expired. Please contact Super Admin to renew your subscription.',
+                code: 'TRIAL_EXPIRED',
+              });
+            }
+          }
+        }
+      } catch (e) {
+        console.error('Failed to validate society status in login:', e);
+      }
     }
+
+    const token = generateToken(user);
 
     req.user = { id: user.id, society_id: user.society_id || 'platform' };
     await logAudit(req, 'LOGIN_SUCCESS', 'USER', user.id, null, null);

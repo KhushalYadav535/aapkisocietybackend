@@ -898,3 +898,5 @@ exports.getBankReconciliationStatement = async (req, res) => {
     res.status(500).json({ error: e.message || 'Failed to generate bank reconciliation' });
   }
 };
+
+exports.syncBillingToAccounting = syncBillingToAccounting;

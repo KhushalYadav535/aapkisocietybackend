@@ -369,24 +369,34 @@ exports.approveKYC = async (req, res) => {
     if (!result.rows.length) return res.status(404).json({ error: 'Society not found' });
     const society = result.rows[0];
 
-    if (![ONBOARDING_STATES.KYC_UNDER_REVIEW].includes(society.onboarding_state)) {
+    if (![
+      ONBOARDING_STATES.REGISTRATION_FORM,
+      ONBOARDING_STATES.KYC_PENDING,
+      ONBOARDING_STATES.DOCUMENT_UPLOAD,
+      ONBOARDING_STATES.KYC_UNDER_REVIEW,
+    ].includes(society.onboarding_state)) {
       return res.status(400).json({ error: 'KYC approval not allowed in current state' });
     }
 
     // Provision PostgreSQL schema
     const schemaName = await createTenantSchema(society_id);
 
+    // Start 30-day free trial on approval
+    const trialEnd = new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0];
+
     // Update society state
     await pool.query(`
       UPDATE platform.societies SET
         onboarding_state = $1,
         status = $2,
-        kyc_approved_by = $3,
-        kyc_approval_comment = $4,
+        subscription_status = 'TRIAL_ACTIVE',
+        renewal_date = $3,
+        kyc_approved_by = $4,
+        kyc_approval_comment = $5,
         kyc_approved_at = NOW(),
         updated_at = NOW()
-      WHERE id = $5
-    `, [ONBOARDING_STATES.SCHEMA_PROVISIONED, 'TRIAL', req.user.id, comment || null, society_id]);
+      WHERE id = $6
+    `, [ONBOARDING_STATES.TRIAL_ACTIVE, 'TRIAL', trialEnd, req.user.id, comment || null, society_id]);
 
     // Ensure an Admin user exists for contact_email so the society admin can login
     if (society.contact_email) {
@@ -849,6 +859,134 @@ exports.calculatePricing = async (req, res) => {
   } catch (error) {
     console.error('Calculate pricing error:', error);
     res.status(500).json({ error: 'Failed to calculate pricing' });
+  }
+};
+
+// ─── Platform Admin: Direct Tenant Onboarding (with Bank Details & 30-Day Trial) ───
+exports.onboardSociety = async (req, res) => {
+  try {
+    if (!isPlatformRole(req.user.role)) {
+      return res.status(403).json({ error: 'Platform admin access required' });
+    }
+    const {
+      name, city, state, pincode, address, pan_number, gst_number,
+      total_units, contact_name, contact_email, contact_phone, admin_password,
+      plan, start_as_trial, bank_account_holder, bank_name, bank_account_number, bank_ifsc
+    } = req.body;
+
+    if (!name || !contact_email) {
+      return res.status(400).json({ error: 'Society name and Admin email are required' });
+    }
+    if (bank_ifsc && !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(String(bank_ifsc).trim().toUpperCase())) {
+      return res.status(400).json({ error: 'Invalid IFSC code format (e.g. HDFC0000142)' });
+    }
+
+    const existingUser = await pool.query(
+      'SELECT id FROM platform.users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+      [contact_email]
+    );
+    if (existingUser.rows[0]) {
+      return res.status(409).json({ error: 'Admin email is already registered' });
+    }
+
+    const societyId = uuidv4();
+    const isTrial = start_as_trial !== false;
+    const status = isTrial ? 'TRIAL' : 'ACTIVE';
+    const subStatus = isTrial ? 'TRIAL_ACTIVE' : 'ACTIVE';
+    const obState = isTrial ? ONBOARDING_STATES.TRIAL_ACTIVE : ONBOARDING_STATES.ACTIVE;
+    const renewalDays = isTrial ? 30 : 365;
+    const renewalDate = new Date(Date.now() + renewalDays * 86400000).toISOString().split('T')[0];
+
+    await pool.query(`
+      INSERT INTO platform.societies (
+        id, name, city, state, pincode, address, pan_number, gst_number,
+        total_units, contact_name, contact_email, contact_phone,
+        bank_account_holder, bank_name, bank_account_number, bank_ifsc,
+        status, subscription_plan, subscription_status, onboarding_state,
+        renewal_date, kyc_approved_by, kyc_approved_at, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,NOW(),NOW(),NOW())
+    `, [
+      societyId,
+      String(name).trim(),
+      city || null,
+      state || null,
+      pincode || null,
+      address || null,
+      pan_number ? String(pan_number).trim().toUpperCase() : null,
+      gst_number ? String(gst_number).trim().toUpperCase() : null,
+      parseInt(total_units, 10) || 50,
+      contact_name || 'Society Admin',
+      contact_email.toLowerCase().trim(),
+      contact_phone || null,
+      bank_account_holder || name,
+      bank_name || null,
+      bank_account_number ? String(bank_account_number).replace(/\s+/g, '') : null,
+      bank_ifsc ? String(bank_ifsc).trim().toUpperCase() : null,
+      status,
+      plan || 'CORE',
+      subStatus,
+      obState,
+      renewalDate,
+      req.user.id,
+    ]);
+
+    const schemaName = await createTenantSchema(societyId);
+
+    const adminUserId = uuidv4();
+    const plaintext = String(admin_password || '').trim() || 'Welcome@123';
+    const passwordHash = await bcrypt.hash(plaintext, 12);
+    const nameParts = String(contact_name || 'Society Admin').trim().split(' ');
+    const firstName = nameParts[0] || 'Society';
+    const lastName = nameParts.slice(1).join(' ') || 'Admin';
+
+    await pool.query(`
+      INSERT INTO platform.users (
+        id, email, password, first_name, last_name, role, society_id, phone,
+        is_active, is_verified, mfa_enabled, created_at, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,'ADMIN',$6,$7,1,1,0,NOW(),NOW())
+    `, [adminUserId, contact_email.toLowerCase().trim(), passwordHash, firstName, lastName, societyId, contact_phone || null]);
+
+    await logAudit(req, 'SOCIETY_ONBOARDED_BY_ADMIN', 'SOCIETY', societyId, null, {
+      name,
+      status,
+      renewalDate,
+      has_bank: Boolean(bank_account_number && bank_ifsc),
+    });
+
+    return res.status(201).json({
+      message: `Society onboarded (${status}, valid until ${renewalDate}).`,
+      society_id: societyId,
+      schema: schemaName,
+      admin_email: contact_email.toLowerCase().trim(),
+      default_password: admin_password ? undefined : 'Welcome@123',
+      renewal_date: renewalDate,
+    });
+  } catch (error) {
+    console.error('onboardSociety error:', error);
+    return res.status(500).json({ error: 'Failed to onboard society' });
+  }
+};
+
+// ─── Platform Admin: Change Society Plan ─────────────────────────────────
+exports.changeSocietyPlan = async (req, res) => {
+  try {
+    if (!isPlatformRole(req.user.role)) {
+      return res.status(403).json({ error: 'Platform admin access required' });
+    }
+    const { society_id, plan } = req.body;
+    if (!society_id || !plan) {
+      return res.status(400).json({ error: 'society_id and plan are required' });
+    }
+    const cleanPlan = String(plan).trim().toUpperCase();
+    await pool.query(
+      'UPDATE platform.societies SET subscription_plan = $1, updated_at = NOW() WHERE id = $2',
+      [cleanPlan, society_id]
+    );
+    await logAudit(req, 'SOCIETY_PLAN_CHANGED', 'SOCIETY', society_id, null, { plan: cleanPlan });
+    return res.json({ message: `Plan updated to ${cleanPlan}`, plan: cleanPlan });
+  } catch (error) {
+    console.error('changeSocietyPlan error:', error);
+    return res.status(500).json({ error: 'Failed to change society plan' });
   }
 };
 

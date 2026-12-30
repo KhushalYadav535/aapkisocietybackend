@@ -53,6 +53,8 @@ const carpoolRoutes = require('./routes/carpool.routes');
 const violationRoutes = require('./routes/violation.routes');
 const bloodRoutes = require('./routes/blood.routes');
 const demoRoutes = require('./routes/demo.routes');
+const razorpayRoutes = require('./routes/razorpay.routes');
+const vacancyRoutes = require('./routes/vacancy.routes');
 const { enforceSuspension } = require('./middleware/suspension');
 
 const app = express();
@@ -141,8 +143,13 @@ const apiLimiter = rateLimit({
 });
 app.use('/api/', apiLimiter);
 
-// Body parsing
-app.use(express.json({ limit: '10mb' }));
+// Body parsing (preserve rawBody for Razorpay webhook HMAC verification)
+app.use(express.json({
+  limit: '10mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true }));
 
 // Logging
@@ -207,6 +214,8 @@ app.use('/api/carpools', carpoolRoutes);
 app.use('/api/violations', violationRoutes);
 app.use('/api/blood', bloodRoutes);
 app.use('/api/demo', demoRoutes);
+app.use('/api/payments/razorpay', razorpayRoutes);
+app.use('/api/vacancy', vacancyRoutes);
 
 
 // Health check
@@ -315,6 +324,11 @@ initializeDatabase().then(() => {
   app.listen(PORT, () => {
     console.log(`🏢 AapkiSociety Backend running on port ${PORT}`);
     console.log(`📊 Environment: ${process.env.NODE_ENV}`);
+    try {
+      const { runVacancyDailyMaintenance } = require('./controllers/vacancy.controller');
+      setTimeout(() => { runVacancyDailyMaintenance().catch(() => {}); }, 15000);
+      setInterval(() => { runVacancyDailyMaintenance().catch(() => {}); }, 12 * 60 * 60 * 1000);
+    } catch (_) {}
   });
 }).catch(err => {
   console.error('Failed to initialize database:', err);

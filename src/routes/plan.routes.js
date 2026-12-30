@@ -6,8 +6,8 @@ const router = express.Router();
 
 router.use(authenticate);
 
-// Only PLATFORM_ADMIN can manage plans
-router.get('/', requirePermission('PLAN_MANAGE'), planController.getAll);
+// Any authenticated user (e.g. Society Admin) can view available plans; only PLATFORM_ADMIN can mutate
+router.get('/', planController.getAll);
 router.post('/', requirePermission('PLAN_MANAGE'), planController.create);
 router.put('/:id', requirePermission('PLAN_MANAGE'), planController.update);
 router.delete('/:id', requirePermission('PLAN_MANAGE'), planController.delete);

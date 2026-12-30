@@ -19,6 +19,8 @@ router.get('/verify/:token', platformCtrl.verifyEmail);
 
 // ─── Authenticated Platform Routes ──────────────────────────────────────
 router.get('/societies', authenticate, platformAuth, platformCtrl.getAllSocieties);
+router.post('/societies/onboard', authenticate, platformAuth, platformCtrl.onboardSociety);
+router.post('/societies/change-plan', authenticate, platformAuth, platformCtrl.changeSocietyPlan);
 router.get('/societies/kyc-queue', authenticate, platformAuth, platformCtrl.getKYCPending);
 router.get('/societies/:id', authenticate, platformAuth, platformCtrl.getSocietyById);
 router.post('/kyc/submit', authenticate, platformCtrl.submitKYC);
